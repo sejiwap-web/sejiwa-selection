@@ -8,6 +8,6 @@ const CONFIG_APP = {
     namaVendor: "SEJIWA SELECTION",
 
     // 2. Google Drive API Key (Penting agar galeri bisa memuat foto)
-    googleApiKey: "AIzaSyAZczbLeVTXl-QKqLDJFWQLCd-lW9jqqxo",
+    googleApiKey: "AIzaSyCtfreGGSMR2txtSiqftl24hbADt7u3ewI",
     whatsappAdmin: "6282110787424" // <-- TAMBAHKAN BARIS INI (Ganti dengan nomor WA admin)
 };
