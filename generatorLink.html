@@ -28,12 +28,12 @@
 
         <div class="p-6 md:p-8 space-y-5">
             
-            <div class="hidden">
-                <input type="text" id="baseUrl">
-            </div>
+            <!-- Hidden input untuk menampung Base URL -->
+            <input type="hidden" id="baseUrl" value="https://sejiwap-web-sejiwa-selection.vercel.app/">
 
             <!-- Bagian Data Klien -->
             <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+                
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <!-- Kolom Nama -->
                     <div>
@@ -129,12 +129,17 @@
         const DEFAULT_TEMPLATE = "Halo [NAMA],\n\nBerikut adalah link galeri foto eksklusif Anda untuk proses seleksi:\n[LINK]\n\nSilakan klik link di atas. Jika ada pertanyaan, balas pesan ini ya. Terima kasih!";
 
         document.addEventListener("DOMContentLoaded", () => {
-            // Setup Base URL
-            let currentUrl = window.location.href.split('?')[0].split('#')[0];
-            let portalUrl = currentUrl.includes("generatorLink.html") ? currentUrl.replace("generatorLink.html", "") : currentUrl.substring(0, currentUrl.lastIndexOf("/") + 1);
-            document.getElementById('baseUrl').value = portalUrl;
+            // Jika aplikasi sudah di-deploy ke domain Vercel yang sama, gunakan domain Vercel secara otomatis
+            if (window.location.protocol.startsWith('http')) {
+                let currentPath = window.location.pathname;
+                let dirPath = currentPath.substring(0, currentPath.lastIndexOf('/') + 1);
+                document.getElementById('baseUrl').value = window.location.origin + dirPath;
+            } else {
+                // Jika dibuka offline dari komputer (file:///), paksa gunakan domain Vercel Anda
+                document.getElementById('baseUrl').value = "https://sejiwap-web-sejiwa-selection.vercel.app/";
+            }
 
-            // Load Template Pesan dari Local Storage (Auto-Save fitur)
+            // Load Template Pesan
             const savedTemplate = localStorage.getItem('customWaTemplate');
             if (savedTemplate) {
                 document.getElementById('waTemplate').value = savedTemplate;
@@ -143,13 +148,11 @@
             }
         });
 
-        // FUNGSI AUTO-SAVE TEMPLATE
         function saveTemplate() {
             const currentText = document.getElementById('waTemplate').value;
             localStorage.setItem('customWaTemplate', currentText);
         }
 
-        // FUNGSI RESET TEMPLATE KE BAWAAN
         function resetTemplate() {
             document.getElementById('waTemplate').value = DEFAULT_TEMPLATE;
             localStorage.removeItem('customWaTemplate');
@@ -167,9 +170,10 @@
 
         function extractFolderId(url) {
             const match = url.match(/folders\/([a-zA-Z0-9-_]+)/);
-            if (match && match[1]) return match[1];
+            if (match && match[1]) return match[1].split('?')[0].split('&')[0];
+            
             const matchId = url.match(/id=([a-zA-Z0-9-_]+)/);
-            return matchId && matchId[1] ? matchId[1] : null;
+            return matchId && matchId[1] ? matchId[1].split('&')[0] : null;
         }
 
         function generateLink() {
@@ -179,7 +183,7 @@
             const driveLink = document.getElementById('driveLink').value.trim();
             const kuota = document.getElementById('kuota').value.trim();
 
-            if (!driveLink) return alert('Link Google Drive wajib diisi!');
+            if (!driveLink) return showAlert('Link Google Drive wajib diisi!', true);
 
             const folderId = extractFolderId(driveLink);
             if (!folderId) return showAlert('Link Google Drive tidak valid!', true);
@@ -200,8 +204,11 @@
             params.push(`i=${folderId}`);
             finalUrl += '?' + params.join('&');
 
-            document.getElementById('resultBox').classList.remove('hidden');
+            const resultBox = document.getElementById('resultBox');
+            resultBox.classList.remove('hidden');
             document.getElementById('finalUrl').value = finalUrl;
+
+            resultBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
             const btnSendWA = document.getElementById('btnSendWA');
             if (clientPhone !== "") {
@@ -211,33 +218,34 @@
             }
         }
 
-        // HELPER: MENGUBAH TEMPLATE DARI KOLOM INPUT MENJADI PESAN ASLI
         function getMessageTemplate(name, link) {
             let template = document.getElementById('waTemplate').value;
             let displayName = name ? `Kak ${name}` : "Kakak";
-            
-            // Replace tags
             return template.replace(/\[NAMA\]/g, displayName).replace(/\[LINK\]/g, link);
         }
 
         function copyToClipboard() {
             const finalUrl = document.getElementById('finalUrl').value;
             const clientName = document.getElementById('clientName').value.trim();
-            
-            // Mengambil pesan yang sudah diolah dari UI
             let messageToCopy = getMessageTemplate(clientName, finalUrl);
             
-            navigator.clipboard.writeText(messageToCopy).then(() => {
-                showAlert('Teks pesan berhasil disalin!');
-            }).catch(() => {
-                const textArea = document.createElement("textarea");
-                textArea.value = messageToCopy;
-                document.body.appendChild(textArea);
-                textArea.select();
-                document.execCommand('copy');
-                document.body.removeChild(textArea);
-                showAlert('Teks pesan berhasil disalin!');
-            });
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(messageToCopy).then(() => {
+                    showAlert('Teks pesan berhasil disalin!');
+                }).catch(() => fallbackCopy(messageToCopy));
+            } else {
+                fallbackCopy(messageToCopy);
+            }
+        }
+
+        function fallbackCopy(text) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textArea);
+            showAlert('Teks pesan berhasil disalin!');
         }
 
         function sendToClientWA() {
@@ -245,21 +253,15 @@
             const clientName = document.getElementById('clientName').value.trim();
             
             let rawPhone = document.getElementById('clientPhone').value.replace(/[^0-9]/g, ''); 
-            
             let finalPhone = rawPhone;
             if (finalPhone.startsWith('0')) {
                 finalPhone = '62' + finalPhone.substring(1);
             }
 
-            // Mengambil pesan yang sudah diolah dari UI
             let message = getMessageTemplate(clientName, finalUrl);
-            let waUrl = '';
-            
-            if (finalPhone) {
-                waUrl = `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`;
-            } else {
-                waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
-            }
+            let waUrl = finalPhone 
+                ? `https://wa.me/${finalPhone}?text=${encodeURIComponent(message)}`
+                : `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
             
             window.open(waUrl, '_blank');
         }
